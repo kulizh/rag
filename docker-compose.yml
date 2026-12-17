@@ -1,0 +1,100 @@
+services:
+  qdrant:
+    image: qdrant/qdrant:v1.20.2
+    container_name: ai-rag-qdrant
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:6333:6333"
+    volumes:
+      - ./data/qdrant:/qdrant/storage
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c ':> /dev/tcp/127.0.0.1/6333'"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+  app:
+    build: .
+    container_name: ai-rag-app
+    profiles: ["cli"]
+    env_file: .env
+    environment:
+      QDRANT_URL: http://qdrant:6333
+      PROJECTS_DIR: /app/projects
+      STATE_DIR: /data/state
+      HF_HOME: /data/hf
+      SENTENCE_TRANSFORMERS_HOME: /data/hf
+    volumes:
+      - ./:/app
+      - ./data:/data
+    depends_on:
+      qdrant:
+        condition: service_healthy
+
+  api:
+    build: .
+    container_name: ai-rag-api
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      QDRANT_URL: http://qdrant:6333
+      PROJECTS_DIR: /app/projects
+      HF_HOME: /data/hf
+      SENTENCE_TRANSFORMERS_HOME: /data/hf
+    command:
+      - "-m"
+      - "uvicorn"
+      - "src.api:app"
+      - "--host"
+      - "0.0.0.0"
+      - "--port"
+      - "8000"
+      - "--no-access-log"
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - ./:/app
+      - ./data:/data
+    depends_on:
+      qdrant:
+        condition: service_healthy
+    # модель занимает 2-3 ГБ, плюс запас на torch
+    mem_limit: 6g
+    healthcheck:
+      test:
+        - "CMD-SHELL"
+        - 'python -c "import urllib.request; urllib.request.urlopen(''http://127.0.0.1:8000/healthz'', timeout=3)"'
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 180s
+
+  mcp:
+    build: .
+    container_name: ai-rag-mcp
+    profiles: ["mcp"]
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      QDRANT_URL: http://qdrant:6333
+      PROJECTS_DIR: /app/projects
+      HF_HOME: /data/hf
+      SENTENCE_TRANSFORMERS_HOME: /data/hf
+    command:
+      - "-m"
+      - "src.mcp_server"
+      - "--transport"
+      - "streamable-http"
+      - "--host"
+      - "0.0.0.0"
+      - "--port"
+      - "8010"
+    ports:
+      - "127.0.0.1:8010:8010"
+    volumes:
+      - ./:/app
+      - ./data:/data
+    depends_on:
+      qdrant:
+        condition: service_healthy
+    mem_limit: 6g

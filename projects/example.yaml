@@ -1,0 +1,22 @@
+# Пример описания проекта. Скопируйте в projects/<key>.yaml и поправьте под свой сайт.
+# Имя файла = ключ проекта (он же в URL /v1/<key>/search).
+
+name: Example (example.com)
+sitemap: https://example.com/sitemap.xml
+
+# Коллекция Qdrant. По умолчанию site_<key>.
+# collection: example
+
+# Что не индексировать: glob-шаблоны по пути.
+skip_patterns:
+  - /private/*
+
+# Что добавить в обход sitemap (не обязательно).
+add_pages:
+  - https://example.com/about/
+
+# Подмена хоста в адресах из sitemap (не обязательно).
+url_rewrite_from: ""
+url_rewrite_to: ""
+
+enabled: false
